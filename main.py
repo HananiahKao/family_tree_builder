@@ -63,20 +63,47 @@ def set_gender(name, gender):
         print(f"{name} not found.")
 
 # --- Display ---
-def print_tree(root=None, indent=0):
+def print_tree(root=None):
+    """
+    Print the family tree in a true tree command style.
+    Root level has no dot.
+    Shows gender markers and spouses.
+    """
+
+    def _print_subtree(node_name, prefix="", is_last=True):
+        node = family_tree[node_name]
+        # Node label with gender
+        gender_marker = {"male": "♂", "female": "♀"}.get(node["gender"], "?")
+        label = f"{node_name} ({gender_marker})"
+
+        # Add spouse if exists
+        if node.get("spouse"):
+            spouse = node["spouse"]
+            spouse_gender = family_tree[spouse]["gender"]
+            spouse_marker = {"male": "♂", "female": "♀"}.get(spouse_gender, "?")
+            label += f" ❤️ {spouse} ({spouse_marker})"
+
+        # Connector for non-root nodes
+        connector = ""
+        if prefix:
+            connector = "└── " if is_last else "├── "
+        print(prefix + connector + label)
+
+        # Prepare prefix for children
+        children = node.get("children", [])
+        for i, child in enumerate(children):
+            is_last_child = (i == len(children) - 1)
+            new_prefix = prefix + ("    " if is_last else "│   ")
+            _print_subtree(child, new_prefix, is_last_child)
+
+    # Determine roots if root not given
     if root is None:
-        roots = [n for n, v in family_tree.items() if not any(n in x["children"] for x in family_tree.values())]
-        for r in roots:
-            print_tree(r)
-        return
-
-    node = family_tree[root]
-    gender_marker = {"male": "♂", "female": "♀"}.get(node["gender"], "?")
-    spouse = f" ❤️ {node['spouse']}" if node["spouse"] else ""
-    print("  " * indent + f"- {root} ({gender_marker}){spouse}")
-
-    for child in node["children"]:
-        print_tree(child, indent + 1)
+        roots = [n for n, v in family_tree.items() if not any(n in x.get("children", []) for x in family_tree.values())]
+        for i, r in enumerate(roots):
+            is_last_root = (i == len(roots) - 1)
+            _print_subtree(r, "", is_last_root)
+    else:
+        _print_subtree(root, "", True)
 
 # --- Guided Mode ---
 def guided_build_person(name=None):
