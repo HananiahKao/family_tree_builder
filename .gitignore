@@ -1,5 +1,5 @@
 .family_tree_guided_history
-.family_tree_history
+.family_tree_interactive_history
 family_tree.json
 # Ignore Vim swap files
 .*.sw?
