@@ -7,10 +7,22 @@ from prompt_toolkit.key_binding import KeyBindings
 
 # --- Configuration ---
 TREE_FILE = Path("family_tree.json")
-HISTORY_FILE = Path(".family_tree_history")
+GUIDED_HISTORY_FILE = Path(".family_tree_guided_history")
+INTERACTIVE_HISTORY_FILE = Path(".family_tree_interactive_history")
 
 # --- Core Data ---
 family_tree = {}
+
+# --- Global Session ---
+session = None  # Will be initialized later after mode selection
+
+# --- Key Bindings ---
+kb = KeyBindings()
+
+@kb.add("c-z")
+def _(event):
+    """Undo last edit via Ctrl+_."""
+    event.app.current_buffer.undo()
 
 # --- Save/Load ---
 def save_tree():
@@ -108,22 +120,21 @@ def print_tree(root=None):
 # --- Guided Mode ---
 def guided_build_person(name=None):
     if not name:
-        name = input("Enter name: ").strip()
-    gender = input(f"  Gender of {name} (M/F/Other, default '?'): ").strip().lower()
+        name = session.prompt("Enter name: ").strip()
+    gender = session.prompt(f"  Gender of {name} (M/F/Other, default '?'): ").strip().lower()
     if not gender:
         gender = "?"
     person = {"children": [], "spouse": None, "gender": gender}
     family_tree[name] = person
 
     # Spouse
-    add_spouse_resp = input(f"Add spouse for {name}? (y/n): ").strip().lower()
+    add_spouse_resp = session.prompt(f"Add spouse for {name}? (y/n): ").strip().lower()
     if add_spouse_resp == "y":
-        spouse_name = input(f"  Spouse name for {name}: ").strip()
-        spouse_gender = input(f"  Gender of {spouse_name} (M/F/Other, default '?'): ").strip().lower()
+        spouse_name = session.prompt(f"  Spouse name for {name}: ").strip()
+        spouse_gender = session.prompt(f"  Gender of {spouse_name} (M/F/Other, default '?'): ").strip().lower()
         if not spouse_gender:
             spouse_gender = "?"
-        spouse_person = {"children": [], "spouse": None, "gender": spouse_gender}
-        family_tree[spouse_name] = spouse_person
+        family_tree[spouse_name] = {"children": [], "spouse": None, "gender": spouse_gender}
         add_spouse_pair(name, spouse_name)
 
     return name
@@ -134,7 +145,7 @@ def add_spouse_pair(person, spouse):
 
 def guided_add_children(parent):
     while True:
-        child_name = input(f"Add a child for {parent} (leave blank to finish): ").strip()
+        child_name = session.prompt(f"Add a child for {parent} (leave blank to finish): ").strip()
         if not child_name:
             break
         child = guided_build_person(child_name)
@@ -143,7 +154,7 @@ def guided_add_children(parent):
 
 def run_guided_mode():
     print("Guided Mode: Step-by-step tree building")
-    root_name = guided_build_person(input("Enter the name of the root ancestor: ").strip())
+    root_name = guided_build_person(session.prompt("Enter the name of the root ancestor: ").strip())
     guided_add_children(root_name)
     save_tree()
     print("\nFamily tree completed:\n")
@@ -151,14 +162,6 @@ def run_guided_mode():
 
 # --- Interactive Mode ---
 def run_interactive_mode():
-    kb = KeyBindings()
-
-    @kb.add("c-z")
-    def _(event):
-        """Undo last edit via Ctrl+_."""
-        event.app.current_buffer.undo()
-
-    session = PromptSession(history=FileHistory(str(HISTORY_FILE)), key_bindings=kb)
     print("Interactive Mode (Undo: Ctrl+_)")
     print("Commands: add, child, spouse, gender, show, save, exit")
     print("Type 'help' for command usage.\n")
@@ -216,11 +219,19 @@ Command usage:
 
 # --- Entry Point ---
 def main():
+    global session
+
     parser = argparse.ArgumentParser(description="Family Tree Builder")
     parser.add_argument("--mode", choices=["guided", "interactive"], default="guided",
                         help="Choose mode: guided (step-by-step) or interactive (command editing)")
     args = parser.parse_args()
 
+    # Initialize session based on mode with correct history file
+    history_file = GUIDED_HISTORY_FILE if args.mode == "guided" else INTERACTIVE_HISTORY_FILE
+    print(history_file)
+    session = PromptSession(history=FileHistory(str(history_file)), key_bindings=kb)
+
+    # Run the selected mode
     if args.mode == "guided":
         run_guided_mode()
     else:
