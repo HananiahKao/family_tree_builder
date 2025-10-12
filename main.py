@@ -118,24 +118,22 @@ def print_tree(root=None):
         _print_subtree(root, "", True)
 
 # --- Guided Mode ---
-def guided_build_person(name=None):
+def guided_build_person(name=None, ask_for_spouse=True):
     if not name:
         name = session.prompt("Enter name: ").strip()
-    gender = session.prompt(f"  Gender of {name} (M/F/Other, default '?'): ").strip().lower()
-    if not gender:
-        gender = "?"
+    gender = session.prompt(f"  Gender of {name} (M/F, default '?'): ").strip().lower()
+    gender_map = {"m": "male", "f": "female"}
+    gender = gender_map.get(gender, "?")
     person = {"children": [], "spouse": None, "gender": gender}
     family_tree[name] = person
 
-    # Spouse
-    add_spouse_resp = session.prompt(f"Add spouse for {name}? (y/n): ").strip().lower()
-    if add_spouse_resp == "y":
-        spouse_name = session.prompt(f"  Spouse name for {name}: ").strip()
-        spouse_gender = session.prompt(f"  Gender of {spouse_name} (M/F/Other, default '?'): ").strip().lower()
-        if not spouse_gender:
-            spouse_gender = "?"
-        family_tree[spouse_name] = {"children": [], "spouse": None, "gender": spouse_gender}
-        add_spouse_pair(name, spouse_name)
+    # Only ask for spouse if allowed
+    if ask_for_spouse:
+        add_spouse_resp = session.prompt(f"Add spouse for {name}? (y/n): ").strip().lower()
+        if add_spouse_resp == "y":
+            spouse_name = session.prompt(f"  Spouse name for {name}: ").strip()
+            guided_build_person(spouse_name, ask_for_spouse=False)
+            add_spouse_pair(name, spouse_name)
 
     return name
 
