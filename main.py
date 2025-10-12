@@ -226,7 +226,6 @@ def main():
 
     # Initialize session based on mode with correct history file
     history_file = GUIDED_HISTORY_FILE if args.mode == "guided" else INTERACTIVE_HISTORY_FILE
-    print(history_file)
     session = PromptSession(history=FileHistory(str(history_file)), key_bindings=kb)
 
     # Run the selected mode
