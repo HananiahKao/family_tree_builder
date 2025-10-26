@@ -3,3 +3,6 @@
 family_tree.json
 # Ignore Vim swap files
 .*.sw?
+# Python cache and coverage
+__pycache__/
+.coverage
