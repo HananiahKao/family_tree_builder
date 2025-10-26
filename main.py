@@ -10,11 +10,6 @@ TREE_FILE = Path("family_tree.json")
 GUIDED_HISTORY_FILE = Path(".family_tree_guided_history")
 INTERACTIVE_HISTORY_FILE = Path(".family_tree_interactive_history")
 
-# --- Core Data ---
-family_tree = {}
-
-# --- Global Session ---
-session = None  # Will be initialized later after mode selection
 
 # --- Key Bindings ---
 kb = KeyBindings()
@@ -24,173 +19,158 @@ def _(event):
     """Undo last edit via Ctrl+_."""
     event.app.current_buffer.undo()
 
-# --- Save/Load ---
-def save_tree():
-    with open(TREE_FILE, "w", encoding="utf-8") as f:
-        json.dump(family_tree, f, ensure_ascii=False, indent=2)
 
-def load_tree():
-    if TREE_FILE.exists():
-        with open(TREE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+# --- Core Data Layer ---
+class FamilyTree:
+    def __init__(self):
+        self.tree = {}
 
-# --- Operations ---
-def add_person(name):
-    if not name:
-        print("Usage: add NAME")
-        return
-    if name not in family_tree:
-        family_tree[name] = {"children": [], "spouse": None, "gender": "?"}
-    else:
-        print(f"{name} already exists.")
+    # --- CRUD Operations ---
+    def add_person(self, name):
+        if name not in self.tree:
+            self.tree[name] = {"children": [], "spouse": None, "gender": "?"}
+            return True
+        return False
 
-def add_child(parent, child):
-    if not parent or not child:
-        print("Usage: child PARENT CHILD")
-        return
-    if parent in family_tree and child in family_tree:
-        if child not in family_tree[parent]["children"]:
-            family_tree[parent]["children"].append(child)
-    else:
-        print("Parent or child not found.")
+    def add_child(self, parent, child):
+        if parent in self.tree and child in self.tree:
+            if child not in self.tree[parent]["children"]:
+                self.tree[parent]["children"].append(child)
+                return True
+        return False
 
-def add_spouse(person, spouse):
-    if not person or not spouse:
-        print("Usage: spouse PERSON SPOUSE")
-        return
-    if person in family_tree and spouse in family_tree:
-        family_tree[person]["spouse"] = spouse
-        family_tree[spouse]["spouse"] = person
-    else:
-        print("Both people must exist to set them as spouses.")
+    def add_spouse(self, person, spouse):
+        if person in self.tree and spouse in self.tree:
+            self.tree[person]["spouse"] = spouse
+            self.tree[spouse]["spouse"] = person
+            return True
+        return False
 
-def set_gender(name, gender):
-    if not name or not gender:
-        print("Usage: gender NAME male|female|other")
-        return
-    if name in family_tree:
-        family_tree[name]["gender"] = gender.lower()
-    else:
-        print(f"{name} not found.")
+    def set_gender(self, name, gender):
+        if name in self.tree:
+            self.tree[name]["gender"] = gender.lower()
+            return True
+        return False
 
-# --- Display ---
-def print_tree(root=None):
-    """
-    Print the family tree in a true tree command style.
-    Root level has no dot.
-    Shows gender markers and spouses.
-    """
+    # --- Persistence ---
+    def save(self, path=TREE_FILE):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self.tree, f, ensure_ascii=False, indent=2)
 
-    def _print_subtree(node_name, prefix="", is_last=True):
-        node = family_tree[node_name]
-        # Node label with gender
-        gender_marker = {"male": "♂", "female": "♀"}.get(node["gender"], "?")
-        label = f"{node_name} ({gender_marker})"
-
-        # Add spouse if exists
-        if node.get("spouse"):
-            spouse = node["spouse"]
-            spouse_gender = family_tree[spouse]["gender"]
-            spouse_marker = {"male": "♂", "female": "♀"}.get(spouse_gender, "?")
-            label += f" ❤️ {spouse} ({spouse_marker})"
-
-        # Connector for non-root nodes
-        connector = ""
-        if prefix:
-            connector = "└── " if is_last else "├── "
-        print(prefix + connector + label)
-
-        # Prepare prefix for children
-        children = node.get("children", [])
-        for i, child in enumerate(children):
-            is_last_child = (i == len(children) - 1)
-            new_prefix = prefix + ("    " if is_last else "│   ")
-            _print_subtree(child, new_prefix, is_last_child)
-
-    # Determine roots if root not given
-    if root is None:
-        roots = [n for n, v in family_tree.items() if not any(n in x.get("children", []) for x in family_tree.values())]
-        for i, r in enumerate(roots):
-            is_last_root = (i == len(roots) - 1)
-            _print_subtree(r, "", is_last_root)
-    else:
-        _print_subtree(root, "", True)
-
-# --- Guided Mode ---
-def guided_build_person(name=None, ask_for_spouse=True):
-    if not name:
-        name = session.prompt("Enter name: ").strip()
-    gender = session.prompt(f"  Gender of {name} (M/F, default '?'): ").strip().lower()
-    gender_map = {"m": "male", "f": "female"}
-    gender = gender_map.get(gender, "?")
-    person = {"children": [], "spouse": None, "gender": gender}
-    family_tree[name] = person
-
-    # Only ask for spouse if allowed
-    if ask_for_spouse:
-        add_spouse_resp = session.prompt(f"Add spouse for {name}? (y/n): ").strip().lower()
-        if add_spouse_resp == "y":
-            spouse_name = session.prompt(f"  Spouse name for {name}: ").strip()
-            guided_build_person(spouse_name, ask_for_spouse=False)
-            add_spouse_pair(name, spouse_name)
-
-    return name
-
-def add_spouse_pair(person, spouse):
-    family_tree[person]["spouse"] = spouse
-    family_tree[spouse]["spouse"] = person
-
-def guided_add_children(parent):
-    while True:
-        child_name = session.prompt(f"Add a child for {parent} (leave blank to finish): ").strip()
-        if not child_name:
-            break
-        child = guided_build_person(child_name)
-        family_tree[parent]["children"].append(child)
-        guided_add_children(child)
-
-def run_guided_mode():
-    print("Guided Mode: Step-by-step tree building")
-    root_name = guided_build_person(session.prompt("Enter the name of the root ancestor: ").strip())
-    guided_add_children(root_name)
-    save_tree()
-    print("\nFamily tree completed:\n")
-    print_tree()
-
-# --- Interactive Mode ---
-def run_interactive_mode():
-    print("Interactive Mode (Undo: Ctrl+_)")
-    print("Commands: add, child, spouse, gender, show, save, exit")
-    print("Type 'help' for command usage.\n")
-
-    global family_tree
-    family_tree = load_tree()
-
-    while True:
+    def load(self, path=TREE_FILE):
+        if not path.exists():
+            return
         try:
-            cmd = session.prompt("> ").strip()
-            if not cmd:
-                continue
+            with open(path, "r", encoding="utf-8") as f:
+                self.tree = json.load(f)
+        except json.JSONDecodeError:
+            print(f"⚠️ Warning: Could not read {path}. Starting fresh.")
+            self.tree = {}
 
-            parts = cmd.split()
-            action = parts[0].lower()
+    # --- Tree Display ---
+    def print_tree(self, root=None):
+        def format_node_label(name):
+            node = self.tree[name]
+            gender_marker = {"male": "♂", "female": "♀"}.get(node["gender"], "?")
+            label = f"{name} ({gender_marker})"
+            spouse = node.get("spouse")
+            if spouse:
+                spouse_gender = self.tree[spouse]["gender"]
+                spouse_marker = {"male": "♂", "female": "♀"}.get(spouse_gender, "?")
+                label += f" ❤️ {spouse} ({spouse_marker})"
+            return label
 
-            if action == "add":
-                add_person(parts[1] if len(parts) > 1 else "")
-            elif action == "child":
-                add_child(parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
-            elif action == "spouse":
-                add_spouse(parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
-            elif action == "gender":
-                set_gender(parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
-            elif action == "show":
-                print_tree()
-            elif action == "save":
-                save_tree()
-                print("✅ Tree saved.")
-            elif action == "help":
-                print("""
+        def _print_subtree(name, prefix="", is_last=True):
+            print(prefix + ("└── " if is_last else "├── ") + format_node_label(name) if prefix else format_node_label(name))
+            children = self.tree[name].get("children", [])
+            for i, child in enumerate(children):
+                _print_subtree(child, prefix + ("    " if is_last else "│   "), i == len(children) - 1)
+
+        if root:
+            _print_subtree(root)
+        else:
+            roots = [n for n, v in self.tree.items() if not any(n in x.get("children", []) for x in self.tree.values())]
+            for i, r in enumerate(roots):
+                _print_subtree(r, "", i == len(roots) - 1)
+
+
+# --- Validation Helper ---
+def require_args(args, count, usage):
+    if len(args) < count:
+        print(f"Usage: {usage}")
+        return False
+    return True
+
+
+# --- Guided Mode Layer ---
+class GuidedBuilder:
+    def __init__(self, tree: FamilyTree, session: PromptSession):
+        self.tree = tree
+        self.session = session
+
+    def build_person(self, name=None, ask_spouse=True):
+        if not name:
+            name = self.session.prompt("Enter name: ").strip()
+
+        gender_input = self.session.prompt(f"  Gender of {name} (M/F, default '?'): ").strip().lower()
+        gender = {"m": "male", "f": "female"}.get(gender_input, "?")
+        self.tree.add_person(name)
+        self.tree.set_gender(name, gender)
+
+        if ask_spouse:
+            add_spouse_resp = self.session.prompt(f"Add spouse for {name}? (y/n): ").strip().lower()
+            if add_spouse_resp == "y":
+                spouse_name = self.build_person(ask_spouse=False)
+                self.tree.add_spouse(name, spouse_name)
+
+        return name
+
+    def add_children(self, parent):
+        child_name = self.session.prompt(f"Add a child for {parent} (leave blank to finish): ").strip()
+        while child_name:
+            child = self.build_person(child_name)
+            self.tree.add_child(parent, child)
+            self.add_children(child)
+            child_name = self.session.prompt(f"Add a child for {parent} (leave blank to finish): ").strip()
+
+    def run(self):
+        print("Guided Mode: Step-by-step tree building")
+        root_name = self.build_person(self.session.prompt("Enter the name of the root ancestor: ").strip())
+        self.add_children(root_name)
+        self.tree.save()
+        print("\nFamily tree completed:\n")
+        self.tree.print_tree()
+
+
+# --- Interactive Mode Layer ---
+class InteractiveMode:
+    def __init__(self, tree: FamilyTree, session: PromptSession):
+        self.tree = tree
+        self.session = session
+
+    def execute_command(self, cmd_line):
+        parts = cmd_line.split()
+        if not parts:
+            return True
+
+        action = parts[0].lower()
+        args = parts[1:]
+
+        if action == "add" and require_args(args, 1, "add NAME"):
+            self.tree.add_person(args[0])
+        elif action == "child" and require_args(args, 2, "child PARENT CHILD"):
+            self.tree.add_child(args[0], args[1])
+        elif action == "spouse" and require_args(args, 2, "spouse PERSON SPOUSE"):
+            self.tree.add_spouse(args[0], args[1])
+        elif action == "gender" and require_args(args, 2, "gender NAME male|female|other"):
+            self.tree.set_gender(args[0], args[1])
+        elif action == "show":
+            self.tree.print_tree()
+        elif action == "save":
+            self.tree.save()
+            print("✅ Tree saved.")
+        elif action == "help":
+            print("""
 Command usage:
   add NAME               → Add a new person
   child PARENT CHILD     → Set CHILD as PARENT's child
@@ -200,39 +180,46 @@ Command usage:
   save                   → Save tree to disk
   exit                   → Exit program
 """)
-            elif action == "exit":
-                save_tree()
-                print("Goodbye!")
+        elif action == "exit":
+            self.tree.save()
+            print("Goodbye!")
+            return False
+        else:
+            print("Unknown command. Type 'help' for usage.")
+        return True
+
+    def run(self):
+        print("Interactive Mode (Undo: Ctrl+_)")
+        print("Commands: add, child, spouse, gender, show, save, exit")
+        self.tree.load()
+        while True:
+            try:
+                cmd = self.session.prompt("> ").strip()
+                if not self.execute_command(cmd):
+                    break
+            except KeyboardInterrupt:
+                print("\nUse 'exit' to quit.")
+            except EOFError:
+                print("\nExiting.")
                 break
-            else:
-                print("Unknown command. Type 'help' for usage.")
 
-            save_tree()
-
-        except KeyboardInterrupt:
-            print("\nUse 'exit' to quit.")
-        except EOFError:
-            print("\nExiting.")
-            break
 
 # --- Entry Point ---
 def main():
-    global session
-
     parser = argparse.ArgumentParser(description="Family Tree Builder")
     parser.add_argument("--mode", choices=["guided", "interactive"], default="guided",
                         help="Choose mode: guided (step-by-step) or interactive (command editing)")
     args = parser.parse_args()
 
-    # Initialize session based on mode with correct history file
     history_file = GUIDED_HISTORY_FILE if args.mode == "guided" else INTERACTIVE_HISTORY_FILE
     session = PromptSession(history=FileHistory(str(history_file)), key_bindings=kb)
+    tree = FamilyTree()
 
-    # Run the selected mode
     if args.mode == "guided":
-        run_guided_mode()
+        GuidedBuilder(tree, session).run()
     else:
-        run_interactive_mode()
+        InteractiveMode(tree, session).run()
+
 
 if __name__ == "__main__":
     main()
