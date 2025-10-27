@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import argparse
+from typing import Protocol, runtime_checkable
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
@@ -21,7 +22,8 @@ def _(event):
 
 
 # --- Core Data Layer ---
-class FamilyTreeProtocol:
+@runtime_checkable
+class FamilyTreeProtocol(Protocol):
     def add_person(self, name: str) -> bool: ...
     def add_child(self, parent: str, child: str) -> bool: ...
     def add_spouse(self, person: str, spouse: str) -> bool: ...
