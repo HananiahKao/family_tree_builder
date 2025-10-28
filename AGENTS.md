@@ -25,3 +25,20 @@ Conflict resolution
 Scope
 - These instructions apply to all changes in this repository, including code, tests, documentation, and commit messages.
 
+
+## Repository-local Commit Rules
+
+These commit-related rules are mandatory for any coding/model agent working in this repo:
+
+- Always run the full test suite before committing any change.
+  - Command: `python -m unittest -q`.
+  - Do not commit if tests fail; fix or revert first.
+
+- Always request explicit user permission before running any `git commit` command.
+  - Ask for approval for any action that writes to VCS metadata.
+
+- Stage intentionally, commit surgically.
+  - Clear the index before staging when in doubt: `git reset`.
+  - Stage only intended files explicitly with `git add <paths>`.
+
+- Commit message formatting and content are governed by the external Rule files and must be followed.
