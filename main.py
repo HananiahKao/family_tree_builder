@@ -74,10 +74,13 @@ class FamilyTree(FamilyTreeProtocol):
             return
         try:
             with open(path, "r", encoding="utf-8") as f:
-                self.tree = json.load(f)
+                data = json.load(f)
+            # Preserve aliasing by mutating in place
+            self.tree.clear()
+            self.tree.update(data)
         except json.JSONDecodeError:
             print(f"⚠️ Warning: Could not read {path}. Starting fresh.")
-            self.tree = {}
+            self.tree.clear()
 
     # --- Tree Display ---
     def print_tree(self, root=None):
